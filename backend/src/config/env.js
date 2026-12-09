@@ -25,6 +25,7 @@ export const env = {
   maxUploadMb: Number(process.env.MAX_UPLOAD_MB) || 25,
   minVectorScore: Number(process.env.MIN_VECTOR_SCORE) || 0.75,
   minRerankScore: Number(process.env.MIN_RERANK_SCORE) || 5,
+  tavilyApiKey: process.env.TAVILY_API_KEY || null,
   clientOrigins: (process.env.CLIENT_ORIGIN || 'http://localhost:5173')
     .split(',')
     .map((s) => s.trim())
