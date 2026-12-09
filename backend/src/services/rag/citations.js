@@ -19,3 +19,14 @@ export function extractCitations(answer, sourceCount) {
   }
   return { valid, invalid };
 }
+// Removes the given citation numbers from the text, keeping paragraphs and line breaks intact.
+export function removeCitations(text, numbersToRemove) {
+  const drop = new Set(numbersToRemove);
+  return normalizeCitationMarkers(text)
+    .replace(/\[(\d+(?:\s*,\s*\d+)*)\]/g, (full, nums) => {
+      const keep = nums.split(',').map((n) => Number(n.trim())).filter((n) => !drop.has(n));
+      return keep.length ? `[${keep.join(', ')}]` : '';
+    })
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/[ \t]+([.,;:!?])/g, '$1');
+}
