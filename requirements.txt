@@ -1,0 +1,52 @@
+# RagSmith: dependency reference
+# NOTE: this file is documentation only. The source of truth is
+#   backend/package.json and frontend/package.json
+# Install with: cd backend && npm ci   and   cd frontend && npm ci
+# Runtime: Node.js >= 20
+
+# ---------- backend ----------
+# core (Phase 0)
+express
+mongoose
+cors
+dotenv
+helmet
+morgan
+
+# auth and validation (Phase 1)
+bcryptjs
+jsonwebtoken
+zod
+express-rate-limit
+
+# ingestion and embeddings (Phase 2)
+multer
+pdfjs-dist
+mammoth
+@google/genai
+
+# llm layer (Phase 4)
+groq-sdk
+lru-cache
+p-limit
+
+# agent graph and web search (Phase 6)
+@langchain/langgraph
+@langchain/core
+@tavily/core
+
+# tracing (Phase 7)
+langsmith
+
+# backend dev and test
+nodemon
+vitest
+supertest
+
+# ---------- frontend ----------
+react
+react-dom
+react-router-dom
+react-markdown
+vite
+@vitejs/plugin-react

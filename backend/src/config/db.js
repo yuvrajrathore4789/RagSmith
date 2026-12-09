@@ -1,0 +1,11 @@
+import mongoose from 'mongoose';
+import { env } from './env.js';
+
+export async function connectDB() {
+  mongoose.set('strictQuery', true);
+  await mongoose.connect(env.mongoUri, { serverSelectionTimeoutMS: 10000 });
+  console.log(`MongoDB connected: ${mongoose.connection.name}`);
+}
+
+const STATES = ['disconnected', 'connected', 'connecting', 'disconnecting'];
+export const dbState = () => STATES[mongoose.connection.readyState] ?? 'unknown';
