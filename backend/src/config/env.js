@@ -19,6 +19,7 @@ export const env = {
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
   geminiApiKey: process.env.GEMINI_API_KEY,
   maxUploadMb: Number(process.env.MAX_UPLOAD_MB) || 25,
+  minVectorScore: Number(process.env.MIN_VECTOR_SCORE) || 0.75,
   clientOrigins: (process.env.CLIENT_ORIGIN || 'http://localhost:5173')
     .split(',')
     .map((s) => s.trim())
