@@ -1,0 +1,97 @@
+import crypto from 'crypto';
+import Groq from 'groq-sdk';
+import { GoogleGenAI } from '@google/genai';
+import { LRUCache } from 'lru-cache';
+import { env } from '../../config/env.js';
+import { withRetry, isRetryable } from '../../utils/retry.js';
+
+const groq = new Groq({ apiKey: env.groqApiKey });
+const gemini = new GoogleGenAI({ apiKey: env.geminiApiKey });
+
+const cache = new LRUCache({ max: 500, ttl: 60 * 60 * 1000 }); // 1 hour
+const MODELS = { strong: env.groqModelStrong, fast: env.groqModelFast };
+
+const cacheKey = (payload) => crypto.createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+
+const isReasoningModel = (model) => model.startsWith('openai/gpt-oss');
+
+async function callGroq({ messages, tier, json, temperature, maxTokens }) {
+  const model = MODELS[tier];
+  const reasoning = isReasoningModel(model);
+  const res = await withRetry(
+    () =>
+      groq.chat.completions.create({
+        model,
+        messages,
+        temperature,
+        // reasoning models spend part of this budget on thinking, so give them room
+        max_tokens: reasoning ? Math.max(maxTokens, 1200) : maxTokens,
+        ...(reasoning ? { reasoning_effort: 'low' } : {}),
+        ...(json ? { response_format: { type: 'json_object' } } : {}),
+      }),
+    { retries: 2, baseMs: 1000, maxMs: 10000, label: `groq-${tier}` }
+  );
+  return {
+    text: res.choices[0]?.message?.content ?? '',
+    usage: { promptTokens: res.usage?.prompt_tokens ?? 0, completionTokens: res.usage?.completion_tokens ?? 0 },
+    provider: 'groq',
+    model,
+  };
+}
+
+async function callGemini({ messages, json, temperature, maxTokens }) {
+  const system = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n');
+  const contents = messages
+    .filter((m) => m.role !== 'system')
+    .map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }));
+
+  const res = await withRetry(
+    () =>
+      gemini.models.generateContent({
+        model: env.geminiModel,
+        contents,
+        config: {
+          systemInstruction: system || undefined,
+          temperature,
+          maxOutputTokens: maxTokens,
+          ...(json ? { responseMimeType: 'application/json' } : {}),
+        },
+      }),
+    { retries: 2, baseMs: 1000, maxMs: 15000, label: 'gemini-generate' }
+  );
+  return {
+    text: res.text ?? '',
+    usage: {
+      promptTokens: res.usageMetadata?.promptTokenCount ?? 0,
+      completionTokens: res.usageMetadata?.candidatesTokenCount ?? 0,
+    },
+    provider: 'gemini',
+    model: env.geminiModel,
+  };
+}
+
+// tier: 'strong' (final answers) or 'fast' (reranking, grading). json: ask for a JSON object.
+export async function generate({ messages, tier = 'strong', json = false, temperature = 0.1, maxTokens = 800 }) {
+  const key = cacheKey({ messages, tier, json, temperature, maxTokens });
+  const hit = cache.get(key);
+  if (hit) return { ...hit, cached: true, latencyMs: 0 };
+
+  const started = Date.now();
+  const params = { messages, tier, json, temperature, maxTokens };
+  let result;
+  try {
+    result = await callGroq(params);
+  } catch (err) {
+    // Fall back to Gemini on rate limits, outages, oversized requests or a missing model.
+    const canFallBack = isRetryable(err) || err.status === 413 || err.status === 404;
+    if (!canFallBack) throw err;
+        console.warn(
+      `[llm] groq failed (${err.status ?? 'no status'}): ${String(err.message).slice(0, 300)} -> falling back to gemini`
+    );
+    result = await callGemini(params);
+  }
+
+  const out = { ...result, latencyMs: Date.now() - started, cached: false };
+  if (out.text) cache.set(key, out);
+  return out;
+}

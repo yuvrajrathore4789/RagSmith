@@ -1,6 +1,6 @@
 import 'dotenv/config';
 
-const required = ['MONGODB_URI', 'JWT_SECRET', 'GEMINI_API_KEY'];
+const required = ['MONGODB_URI', 'JWT_SECRET', 'GEMINI_API_KEY', 'GROQ_API_KEY'];
 const missing = required.filter((key) => !process.env[key]);
 if (missing.length > 0) {
   console.error(`Missing required env vars: ${missing.join(', ')}`);
@@ -18,8 +18,13 @@ export const env = {
   jwtSecret: process.env.JWT_SECRET,
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
   geminiApiKey: process.env.GEMINI_API_KEY,
+  groqApiKey: process.env.GROQ_API_KEY,
+  groqModelStrong: process.env.GROQ_MODEL_STRONG || 'openai/gpt-oss-120b',
+  groqModelFast: process.env.GROQ_MODEL_FAST || 'openai/gpt-oss-20b',
+  geminiModel: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
   maxUploadMb: Number(process.env.MAX_UPLOAD_MB) || 25,
   minVectorScore: Number(process.env.MIN_VECTOR_SCORE) || 0.75,
+  minRerankScore: Number(process.env.MIN_RERANK_SCORE) || 5,
   clientOrigins: (process.env.CLIENT_ORIGIN || 'http://localhost:5173')
     .split(',')
     .map((s) => s.trim())
