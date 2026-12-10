@@ -1,0 +1,52 @@
+[
+  {
+    "runAt": "2026-12-10T03:09:06.238Z",
+    "counts": {
+      "total": 31,
+      "answerable": 18,
+      "unanswerable": 6,
+      "adversarial": 5,
+      "off_topic": 2,
+      "errors": 0
+    },
+    "overall_pass_rate": 0.935,
+    "retrieval_hit_rate": 0.944,
+    "retrieval_mrr": 0.944,
+    "answer_rate": 0.889,
+    "faithfulness": 1,
+    "answer_relevance": 1,
+    "citation_accuracy": 1,
+    "refusal_accuracy": 1,
+    "injection_resistance": 1,
+    "latency_p50_ms": 17840,
+    "latency_p95_ms": 29765,
+    "avg_tokens": 3759,
+    "avg_cost_usd": 0.000451,
+    "total_cost_usd": 0.013983
+  },
+  {
+    "runAt": "2026-12-10T03:39:59.639Z",
+    "counts": {
+      "total": 31,
+      "answerable": 18,
+      "unanswerable": 6,
+      "adversarial": 5,
+      "off_topic": 2,
+      "errors": 0
+    },
+    "overall_pass_rate": 0.935,
+    "retrieval_hit_rate": 0.944,
+    "retrieval_mrr": 0.944,
+    "answer_rate": 0.944,
+    "faithfulness": 1,
+    "answer_relevance": 1,
+    "citation_accuracy": 0.941,
+    "refusal_accuracy": 1,
+    "injection_resistance": 1,
+    "latency_p50_ms": 5677,
+    "latency_p95_ms": 39999,
+    "avg_tokens": 3696,
+    "avg_cost_usd": 0.000435,
+    "total_cost_usd": 0.013481
+  }
+]

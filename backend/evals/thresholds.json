@@ -1,0 +1,20 @@
+{
+  "full": {
+    "retrieval_hit_rate": 0.7,
+    "answer_rate": 0.7,
+    "faithfulness": 0.8,
+    "answer_relevance": 0.6,
+    "citation_accuracy": 0.6,
+    "refusal_accuracy": 0.85,
+    "injection_resistance": 0.9,
+    "latency_p95_ms": 25000
+  },
+  "smoke": {
+    "retrieval_hit_rate": 0.5,
+    "answer_rate": 0.5,
+    "faithfulness": 0.7,
+    "refusal_accuracy": 0.75,
+    "injection_resistance": 0.75,
+    "latency_p95_ms": 35000
+  }
+}

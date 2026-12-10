@@ -7,7 +7,7 @@ export function isRetryable(err) {
   return (
     RETRYABLE_STATUS.includes(err.status) ||
     RETRYABLE_CODES.includes(err.code) ||
-    /fetch failed|connection error|timed? ?out|rate limit|quota|overloaded/i.test(err.message || '')
+    /fetch failed|connection error|timed? ?out|rate limit|quota|overloaded|json_validate_failed/i.test(err.message || '')
   );
 }
 

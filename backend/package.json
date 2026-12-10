@@ -5,7 +5,11 @@
   "scripts": {
     "test": "vitest run",
     "start": "node src/server.js",
-    "dev": "nodemon src/server.js"
+    "dev": "nodemon src/server.js",
+    "eval": "node evals/run-eval.js",
+    "eval:smoke": "node evals/run-eval.js --smoke",
+    "eval:gate": "node evals/gate.js",
+    "eval:generate": "node evals/generate-golden.js"
   },
   "keywords": [],
   "author": "",

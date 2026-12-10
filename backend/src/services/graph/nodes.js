@@ -223,6 +223,13 @@ export async function generateAnswer(s) {
 export async function outputGuard(s) {
   if (isAbstention(s.answer)) return { verdict: null }; // nothing to verify
   const verdict = await verifyAnswer({ answer: s.answer, chunks: s.sources });
+  if (!verdict.passed) {
+    console.warn(
+      `[outputGuard] attempt ${s.attempt} failed: noCitations=${verdict.noCitations} ` +
+        `invalid=${JSON.stringify(verdict.invalidCitations)} unsupported=${verdict.unsupportedClaims.length} ` +
+        `answer="${s.answer.slice(0, 300).replace(/\s+/g, ' ')}"`
+    );
+  }
   return { verdict, usage: { grounding: verdict.usage } };
 }
 

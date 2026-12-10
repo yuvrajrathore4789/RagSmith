@@ -25,7 +25,7 @@ async function callGroq({ messages, tier, json, temperature, maxTokens }) {
         messages,
         temperature,
         // reasoning models spend part of this budget on thinking, so give them room
-        max_tokens: reasoning ? Math.max(maxTokens, 1200) : maxTokens,
+        max_tokens: reasoning ? Math.max(maxTokens, json ? 2500 : 1200) : maxTokens,
         ...(reasoning ? { reasoning_effort: 'low' } : {}),
         ...(json ? { response_format: { type: 'json_object' } } : {}),
       }),
