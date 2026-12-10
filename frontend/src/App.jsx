@@ -1,30 +1,31 @@
-import { useEffect, useState } from 'react';
+import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
+import { useAuth } from './context/AuthContext.jsx';
+import Layout from './components/Layout.jsx';
+import LoginPage from './pages/LoginPage.jsx';
+import ChatPage from './pages/ChatPage.jsx';
+import EvalPage from './pages/EvalPage.jsx';
 
-const API = import.meta.env.VITE_API_URL;
+function RequireAuth() {
+  const { user, loading } = useAuth();
+  if (loading) return <div className="center muted">Loading…</div>;
+  if (!user) return <Navigate to="/login" replace />;
+  return (
+    <Layout>
+      <Outlet />
+    </Layout>
+  );
+}
 
 export default function App() {
-  const [state, setState] = useState({ loading: true, data: null, error: null });
-
-  useEffect(() => {
-    const controller = new AbortController();
-    fetch(`${API}/health`, { signal: controller.signal })
-      .then((res) => res.json())
-      .then((data) => setState({ loading: false, data, error: null }))
-      .catch((err) => {
-        if (err.name !== 'AbortError') {
-          setState({ loading: false, data: null, error: err.message });
-        }
-      });
-    return () => controller.abort();
-  }, []);
-
+  const { user } = useAuth();
   return (
-    <main style={{ fontFamily: 'system-ui', maxWidth: 560, margin: '4rem auto', padding: '0 1rem' }}>
-      <h1>Knowledge Assistant</h1>
-      <p>API: <code>{API}</code></p>
-      {state.loading && <p>Connecting to server…</p>}
-      {state.error && <p style={{ color: 'crimson' }}>Could not reach server: {state.error}</p>}
-      {state.data && <pre>{JSON.stringify(state.data, null, 2)}</pre>}
-    </main>
+    <Routes>
+      <Route path="/login" element={user ? <Navigate to="/" replace /> : <LoginPage />} />
+      <Route element={<RequireAuth />}>
+        <Route path="/" element={<ChatPage />} />
+        <Route path="/eval" element={<EvalPage />} />
+      </Route>
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
   );
 }
