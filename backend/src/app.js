@@ -8,6 +8,9 @@ import { notFound, errorHandler } from './middlewares/error.middleware.js';
 
 const app = express();
 
+// behind Render/Vercel/NGINX the real client IP is in X-Forwarded-For; without this all users share one rate-limit bucket
+if (env.nodeEnv === 'production') app.set('trust proxy', 1);
+
 app.use(helmet());
 app.use(
   cors({

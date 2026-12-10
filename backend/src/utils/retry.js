@@ -19,12 +19,31 @@ function hintedDelayMs(err) {
 }
 
 // Exponential backoff with jitter. If the provider asks for a wait longer than maxMs, fail fast.
-export async function withRetry(fn, { retries = 5, baseMs = 1000, maxMs = 60000, label = 'call' } = {}) {
+/*export async function withRetry(fn, { retries = 5, baseMs = 1000, maxMs = 60000, label = 'call' } = {}) {
   for (let attempt = 0; ; attempt++) {
     try {
       return await fn();
     } catch (err) {
       if (attempt >= retries || !isRetryable(err)) throw err;
+      const hinted = hintedDelayMs(err);
+      if (hinted !== null && hinted > maxMs) throw err;
+      const backoff = Math.min(maxMs, baseMs * 2 ** attempt) * (0.5 + Math.random() / 2);
+      const wait = hinted !== null ? hinted + 500 : backoff;
+      console.warn(
+        `[retry] ${label} failed (${err.status ?? err.code ?? err.message}), attempt ${attempt + 1}/${retries}, waiting ${Math.round(wait)}ms`
+      );
+      await sleep(wait);
+    }
+  }
+}*/
+
+// noRetryStatus: statuses that should fail at once (e.g. 429 when another provider can take over).
+export async function withRetry(fn, { retries = 5, baseMs = 1000, maxMs = 60000, label = 'call', noRetryStatus = [] } = {}) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      if (attempt >= retries || !isRetryable(err) || err.timedOut || noRetryStatus.includes(err.status)) throw err;
       const hinted = hintedDelayMs(err);
       if (hinted !== null && hinted > maxMs) throw err;
       const backoff = Math.min(maxMs, baseMs * 2 ** attempt) * (0.5 + Math.random() / 2);

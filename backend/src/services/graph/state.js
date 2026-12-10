@@ -21,6 +21,8 @@ export const GraphState = Annotation.Root({
   documentIds: last(),
   useWeb: last(false),
   history: last([]),
+  //added summary
+  summary: last(''),
   // input guard + supervisor
   question: last(),
   inputInfo: last(),

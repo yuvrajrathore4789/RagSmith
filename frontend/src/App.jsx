@@ -23,6 +23,7 @@ export default function App() {
       <Route path="/login" element={user ? <Navigate to="/" replace /> : <LoginPage />} />
       <Route element={<RequireAuth />}>
         <Route path="/" element={<ChatPage />} />
+        <Route path="/c/:id" element={<ChatPage />} />
         <Route path="/eval" element={<EvalPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

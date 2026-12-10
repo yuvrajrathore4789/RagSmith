@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import { api } from '../api/client.js';
 
@@ -59,17 +60,65 @@ function AssistantMessage({ msg, onCite }) {
   );
 }
 
-export default function ChatWindow({ onCite }) {
+// Turns a saved message from the API into the shape the chat UI renders.
+const toUiMessage = (m) =>
+  m.role === 'user'
+    ? { role: 'user', content: m.content }
+    : {
+        role: 'assistant',
+        content: m.content,
+        citations: m.citations ?? [],
+        abstained: m.meta?.abstained,
+        mode: m.meta?.mode,
+        latencyMs: m.meta?.latencyMs,
+      };
+
+export default function ChatWindow({ conversationId, onCite, onConversationChange }) {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
-  const [conversationId, setConversationId] = useState(null);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  const navigate = useNavigate();
+  const ownId = useRef(null); // the conversation this window already shows, so opening it does not reload it
   const [useWeb, setUseWeb] = useState(true);
   const endRef = useRef(null);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, loading]);
+
+  // open a saved conversation when the URL points at one
+  useEffect(() => {
+    if (!conversationId) return undefined;
+    if (ownId.current === conversationId) return undefined;
+    let cancelled = false;
+    setLoadingHistory(true);
+    api(`/api/chat/conversations/${conversationId}/messages`)
+      .then((data) => {
+        if (cancelled) return;
+        ownId.current = conversationId;
+        setMessages(data.messages.map(toUiMessage));
+        onCite(null);
+      })
+      .catch(() => {
+        if (!cancelled) navigate('/', { replace: true }); // deleted or not yours
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingHistory(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [conversationId, navigate, onCite]);
+
+  // "+ New" in the sidebar goes to "/": clear whatever was open
+  useEffect(() => {
+    if (!conversationId && ownId.current) {
+      ownId.current = null;
+      setMessages([]);
+      onCite(null);
+    }
+  }, [conversationId, onCite]);
 
   const send = async (text = input) => {
     const question = text.trim();
@@ -78,8 +127,13 @@ export default function ChatWindow({ onCite }) {
     setMessages((m) => [...m, { role: 'user', content: question }]);
     setLoading(true);
     try {
-      const r = await api('/api/chat/ask', { method: 'POST', body: { question, conversationId, useWeb } });
-      setConversationId(r.conversationId);
+      const r = await api('/api/chat/ask', {
+        method: 'POST',
+        body: { question, ...(ownId.current && { conversationId: ownId.current }), useWeb },
+      });
+      ownId.current = r.conversationId;
+      if (conversationId !== r.conversationId) navigate(`/c/${r.conversationId}`, { replace: true });
+      onConversationChange?.();
       setMessages((m) => [
         ...m,
         {
@@ -101,9 +155,10 @@ export default function ChatWindow({ onCite }) {
   };
 
   const newChat = () => {
+    ownId.current = null;
     setMessages([]);
-    setConversationId(null);
     onCite(null);
+    navigate('/');
   };
 
   const onKeyDown = (e) => {
@@ -121,7 +176,8 @@ export default function ChatWindow({ onCite }) {
       </div>
 
       <div className="messages">
-        {messages.length === 0 && (
+        {loadingHistory && <div className="muted">Loading conversation…</div>}
+        {messages.length === 0 && !loadingHistory && (
           <div className="empty">
             <h3>What would you like to know?</h3>
             <p className="muted">Answers cite the exact passages they came from. If your documents don't contain the answer, I'll say so instead of guessing.</p>

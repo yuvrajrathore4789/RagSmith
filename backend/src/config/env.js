@@ -22,10 +22,18 @@ export const env = {
   groqModelStrong: process.env.GROQ_MODEL_STRONG || 'openai/gpt-oss-120b',
   groqModelFast: process.env.GROQ_MODEL_FAST || 'openai/gpt-oss-20b',
   geminiModel: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
+  //added this
+  llmTimeoutMs: Number(process.env.LLM_TIMEOUT_MS) || 10000,
+  embedTimeoutMs: Number(process.env.EMBED_TIMEOUT_MS) || 8000,
+  requestBudgetMs: Number(process.env.REQUEST_BUDGET_MS) || 30000,
+  //till this
+  
   maxUploadMb: Number(process.env.MAX_UPLOAD_MB) || 25,
   minVectorScore: Number(process.env.MIN_VECTOR_SCORE) || 0.75,
   minRerankScore: Number(process.env.MIN_RERANK_SCORE) || 5,
   tavilyApiKey: process.env.TAVILY_API_KEY || null,
+
+  
   clientOrigins: (process.env.CLIENT_ORIGIN || 'http://localhost:5173')
     .split(',')
     .map((s) => s.trim())

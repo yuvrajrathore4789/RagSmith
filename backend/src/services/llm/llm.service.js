@@ -5,8 +5,15 @@ import { LRUCache } from 'lru-cache';
 import { traceable } from 'langsmith/traceable';
 import { env } from '../../config/env.js';
 import { withRetry, isRetryable } from '../../utils/retry.js';
+//adding this
+import { withTimeout } from '../../utils/timeout.js';
 
-const groq = new Groq({ apiKey: env.groqApiKey });
+//(removed this)const groq = new Groq({ apiKey: env.groqApiKey });
+
+//added this
+// maxRetries: 0 because withRetry below does the retrying (the SDK default of 2 would stack on top of it)
+const groq = new Groq({ apiKey: env.groqApiKey, maxRetries: 0 });
+
 const gemini = new GoogleGenAI({ apiKey: env.geminiApiKey });
 
 const cache = new LRUCache({ max: 500, ttl: 60 * 60 * 1000 }); // 1 hour
@@ -15,7 +22,8 @@ const isReasoningModel = (model) => model.startsWith('openai/gpt-oss');
 
 const cacheKey = (payload) => crypto.createHash('sha256').update(JSON.stringify(payload)).digest('hex');
 
-async function callGroq({ messages, tier, json, temperature, maxTokens }) {
+//removed this
+/*async function callGroq({ messages, tier, json, temperature, maxTokens }) {
   const model = MODELS[tier];
   const reasoning = isReasoningModel(model);
   const res = await withRetry(
@@ -38,6 +46,40 @@ async function callGroq({ messages, tier, json, temperature, maxTokens }) {
     model,
   };
 }
+*/
+//with this
+async function callGroq({ messages, tier, json, temperature, maxTokens }) {
+  const model = MODELS[tier];
+  const reasoning = isReasoningModel(model);
+  const res = await withRetry(
+    () =>
+      withTimeout(
+        (signal) =>
+          groq.chat.completions.create(
+            {
+              model,
+              messages,
+              temperature,
+              // reasoning models spend part of this budget on thinking, so give them room
+              max_tokens: reasoning ? Math.max(maxTokens, json ? 2500 : 1200) : maxTokens,
+              ...(reasoning ? { reasoning_effort: 'low' } : {}),
+              ...(json ? { response_format: { type: 'json_object' } } : {}),
+            },
+            { signal }
+          ),
+        env.llmTimeoutMs,
+        `groq-${tier}`
+      ),
+    // a 429 fails at once so we fall back to Gemini instead of waiting for Groq's reset
+    { retries: 1, baseMs: 500, maxMs: 4000, label: `groq-${tier}`, noRetryStatus: [429] }
+  );
+  return {
+    text: res.choices[0]?.message?.content ?? '',
+    usage: { promptTokens: res.usage?.prompt_tokens ?? 0, completionTokens: res.usage?.completion_tokens ?? 0 },
+    provider: 'groq',
+    model,
+  };
+}
 
 async function callGemini({ messages, json, temperature, maxTokens }) {
   const system = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n');
@@ -45,7 +87,8 @@ async function callGemini({ messages, json, temperature, maxTokens }) {
     .filter((m) => m.role !== 'system')
     .map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }));
 
-  const res = await withRetry(
+ //remove this
+  /*const res = await withRetry(
     () =>
       gemini.models.generateContent({
         model: env.geminiModel,
@@ -58,6 +101,26 @@ async function callGemini({ messages, json, temperature, maxTokens }) {
         },
       }),
     { retries: 2, baseMs: 1000, maxMs: 15000, label: 'gemini-generate' }
+  );*/
+  const res = await withRetry(
+    () =>
+      withTimeout(
+        (signal) =>
+          gemini.models.generateContent({
+            model: env.geminiModel,
+            contents,
+            config: {
+              abortSignal: signal,
+              systemInstruction: system || undefined,
+              temperature,
+              maxOutputTokens: maxTokens,
+              ...(json ? { responseMimeType: 'application/json' } : {}),
+            },
+          }),
+        env.llmTimeoutMs + 5000,
+        'gemini-generate'
+      ),
+    { retries: 1, baseMs: 500, maxMs: 6000, label: 'gemini-generate' }
   );
   return {
     text: res.text ?? '',
