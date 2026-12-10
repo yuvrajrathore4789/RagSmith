@@ -21,12 +21,22 @@ export async function registerUser({ name, email, password }) {
   }
 }
 
+
 export async function loginUser({ email, password }) {
-  const user = await User.findOne({ email }).select('+passwordHash');
+  const normalizedEmail = String(email || '').trim().toLowerCase();
+
+  const user = await User.findOne({ email: normalizedEmail })
+    .select('+passwordHash');
+
   const valid = user && (await bcrypt.compare(password, user.passwordHash));
-  if (!valid) throw httpError(401, 'Invalid email or password');
+
+  if (!valid) {
+    throw httpError(401, 'Invalid email or password');
+  }
+
   return { user: publicUser(user), token: signToken(user) };
 }
+
 
 export async function getUserById(id) {
   const user = await User.findById(id);
