@@ -132,7 +132,45 @@ async function callGemini({ messages, json, temperature, maxTokens }) {
     model: env.geminiModel,
   };
 }
-
+// Same request as callGroq, but passes text to onToken as it arrives. No retry: it would repeat tokens.
+async function streamGroq({ messages, tier, temperature, maxTokens, onToken }) {
+  const model = MODELS[tier];
+  const reasoning = isReasoningModel(model);
+  let text = '';
+  let usage = null;
+  await withTimeout(
+    async (signal) => {
+      const stream = await groq.chat.completions.create(
+        {
+          model,
+          messages,
+          temperature,
+          max_tokens: reasoning ? Math.max(maxTokens, 1200) : maxTokens,
+          ...(reasoning ? { reasoning_effort: 'low' } : {}),
+          stream: true,
+        },
+        { signal }
+      );
+      for await (const chunk of stream) {
+        if (signal.aborted) break;
+        const piece = chunk.choices[0]?.delta?.content;
+        if (piece) {
+          text += piece;
+          onToken(piece);
+        }
+        usage = chunk.x_groq?.usage ?? chunk.usage ?? usage;
+      }
+    },
+    env.llmTimeoutMs,
+    `groq-${tier}-stream`
+  );
+  return {
+    text,
+    usage: { promptTokens: usage?.prompt_tokens ?? 0, completionTokens: usage?.completion_tokens ?? 0 },
+    provider: 'groq',
+    model,
+  };
+}
 // ---- LangSmith tracing: each provider call becomes an "llm" run with token counts. ----
 // When LANGSMITH_TRACING is not "true", traceable() simply calls the function.
 const withUsageMetadata = (r) => ({
@@ -147,7 +185,7 @@ const withUsageMetadata = (r) => ({
 const tracedGroq = Object.fromEntries(
   Object.keys(MODELS).map((tier) => [
     tier,
-    traceable(async (params) => withUsageMetadata(await callGroq(params)), {
+    traceable(async (params) => withUsageMetadata(await (params.onToken ? streamGroq : callGroq)(params)),{
       name: `groq-${tier}`,
       run_type: 'llm',
       metadata: { ls_provider: 'groq', ls_model_name: MODELS[tier] },
@@ -161,17 +199,22 @@ const tracedGemini = traceable(async (params) => withUsageMetadata(await callGem
   metadata: { ls_provider: 'google_genai', ls_model_name: env.geminiModel },
 });
 
+
+
 // tier: 'strong' (final answers) or 'fast' (supervisor, reranking, grading). json: ask for a JSON object.
-export async function generate({ messages, tier = 'strong', json = false, temperature = 0.1, maxTokens = 800 }) {
+export async function generate({ messages, tier = 'strong', json = false, temperature = 0.1, maxTokens = 800, onToken }) {
   const key = cacheKey({ messages, tier, json, temperature, maxTokens });
   const hit = cache.get(key);
-  if (hit) return { ...hit, cached: true, latencyMs: 0 };
+  if (hit) {
+    onToken?.(hit.text);
+    return { ...hit, cached: true, latencyMs: 0 };
+  }
 
   const started = Date.now();
   const params = { messages, tier, json, temperature, maxTokens };
   let result;
   try {
-    result = await tracedGroq[tier](params);
+    result = await tracedGroq[tier]({ ...params, onToken });
   } catch (err) {
     // Fall back to Gemini on rate limits, outages, oversized requests or a missing model.
     const canFallBack = isRetryable(err) || err.status === 413 || err.status === 404;
@@ -180,6 +223,7 @@ export async function generate({ messages, tier = 'strong', json = false, temper
       `[llm] groq failed (${err.status ?? 'no status'}): ${String(err.message).slice(0, 300)} -> falling back to gemini`
     );
     result = await tracedGemini(params);
+    onToken?.(result.text, { reset: true }); // replaces anything Groq had already sent
   }
 
   // eslint-disable-next-line no-unused-vars

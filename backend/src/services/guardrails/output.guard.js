@@ -1,7 +1,7 @@
 import { generate } from '../llm/llm.service.js';
 import { parseJsonLoose } from '../../utils/json.js';
 import { extractCitations } from '../rag/citations.js';
-import { formatSources } from '../rag/prompt.js';
+import { formatSources, today } from '../rag/prompt.js';
 
 const NO_USAGE = { promptTokens: 0, completionTokens: 0 };
 
@@ -35,7 +35,9 @@ export async function verifyAnswer({ answer, chunks }) {
       temperature: 0,
       maxTokens: 500,
       messages: [
-        { role: 'system', content: JUDGE_SYSTEM },
+                {
+          role: 'system',
+          content: `${JUDGE_SYSTEM}\nToday's date is ${today()}. Saying that a date in a source is before or after today is not an unsupported claim.`,},
         { role: 'user', content: `SOURCES:\n\n${formatSources(chunks)}\n\nANSWER:\n${answer}` },
       ],
     });

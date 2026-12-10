@@ -15,6 +15,7 @@ import {
   isAbstention,
 } from '../rag/prompt.js';
 import { env } from '../../config/env.js';
+import { quickRoute, needsSupervisor } from './quickRoute.js';
 
 const MAX_WEB_SOURCES = 3;
 
@@ -94,11 +95,37 @@ const GREETING = 'Hi! I can answer questions about the documents you have upload
 const OFF_TOPIC =
   'I can only help with questions about your documents (and the web, when web search is on). Try asking about something in your files.';
 
+//new one
+
+const cannedFinal = (intent, s) => ({
+  question: s.question,
+  intent,
+  answer: intent === 'greeting' ? GREETING : OFF_TOPIC,
+  abstained: intent === 'off_topic',
+  abstainReason: intent === 'off_topic' ? 'off_topic' : null,
+  citations: [],
+  guardrails: { input: s.inputInfo, output: null },
+});
+
 export async function supervisor(s) {
+  // No history or summary: nothing to resolve, so rules are enough (saves one LLM call per first question).
+  if (!needsSupervisor({ history: s.history, summary: s.summary })) {
+    const intent = quickRoute(s.question);
+    return {
+      intent,
+      standalone: s.question,
+      webQuery: s.question.slice(0, 200),
+      ...(intent !== 'question' ? { final: cannedFinal(intent, s) } : {}),
+    };
+  }
+
   let intent = 'question';
   let standalone = s.question;
   let webQuery = s.question;
   let usage = null;
+
+    // retrieval on the raw question, run alongside the LLM call
+  const early = retrieveContext({ userId: s.userId, query: s.question, documentIds: s.documentIds }).catch(() => null);
 
   try {
     const history = (s.history ?? [])
@@ -111,10 +138,9 @@ export async function supervisor(s) {
       maxTokens: 300,
       messages: [
         { role: 'system', content: SUPERVISOR_SYSTEM },
-        //{ role: 'user', content: `Conversation history:\n${history || '(none)'}\n\nMessage: ${s.question}` },
         {
           role: 'user',
-          content: `Summary of earlier conversation:\n${s.summary || '(none)'}\n\nRecent messages:\n${history || '(none)'}\n\nMessage: ${s.question}`,
+          content: `Conversation summary:\n${s.summary || '(none)'}\n\nRecent messages:\n${history || '(none)'}\n\nMessage: ${s.question}`,
         },
       ],
     });
@@ -133,25 +159,25 @@ export async function supervisor(s) {
     console.warn('[supervisor] failed, treating message as a plain question:', err.message); // graceful degradation
   }
 
-  const out = { intent, standalone, webQuery, usage: { supervisor: usage } };
-  if (intent === 'greeting' || intent === 'off_topic') {
-    out.final = {
-      question: s.question,
-      intent,
-      answer: intent === 'greeting' ? GREETING : OFF_TOPIC,
-      abstained: intent === 'off_topic',
-      abstainReason: intent === 'off_topic' ? 'off_topic' : null,
-      citations: [],
-      guardrails: { input: s.inputInfo, output: null },
-    };
-  }
-  return out;
+    // reuse the early retrieval only if the rewrite did not change the question
+  const prefetched = intent === 'question' && standalone === s.question ? await early : null;
+
+  return {
+    intent,
+    standalone,
+    webQuery,
+    prefetched,
+    usage: { supervisor: usage },
+    ...(intent === 'greeting' || intent === 'off_topic' ? { final: cannedFinal(intent, s) } : {}),
+  };
 }
+
+
 
 // ---------- 3a. document retrieval (runs in parallel with 3b) ----------
 export async function docRetrieval(s) {
   try {
-    const retrieval = await retrieveContext({ userId: s.userId, query: s.standalone, documentIds: s.documentIds });
+    const retrieval =s.prefetched ?? (await retrieveContext({ userId: s.userId, query: s.standalone, documentIds: s.documentIds }));
     const ranked = await rerank({ query: s.standalone, candidates: retrieval.candidates, topK: 5 });
     return {
       docChunks: ranked.chunks,
@@ -159,6 +185,7 @@ export async function docRetrieval(s) {
       retrievalStats: {
         ...retrieval.stats,
         reranked: ranked.reranked,
+        rerankMethod: ranked.method ?? null,
         topRerankScore: ranked.chunks[0]?.rerankScore ?? null,
       },
       usage: { rerank: ranked.usage },
@@ -182,8 +209,9 @@ export async function webSearch(s) {
 // ---------- 4. merge: decide which sources the answer may use ----------
 export async function merge(s) {
   const top = s.docChunks[0];
+  const minScore = s.retrievalStats?.rerankMethod === 'local' ? env.minCeScore : env.minRerankScore;
   const docsWeak =
-    !top || (s.reranked ? top.rerankScore < env.minRerankScore : s.retrievalStats?.weakEvidence);
+    !top || (s.reranked ? top.rerankScore < minScore : s.retrievalStats?.weakEvidence);
   const docs = docsWeak ? [] : s.docChunks;
   const web = s.webResults.slice(0, MAX_WEB_SOURCES);
   const sources = [...docs, ...web];
@@ -209,7 +237,11 @@ export async function merge(s) {
 }
 
 // ---------- 5. generate (also used for the single retry) ----------
-export async function generateAnswer(s) {
+export async function generateAnswer(s, config) {
+  const onEvent = config?.configurable?.onEvent;
+  // only the first attempt is streamed; a retry replaces it in the final event
+  const onToken =
+    onEvent && s.attempt === 0 ? (text, { reset = false } = {}) => onEvent('token', { text, reset }) : undefined;
   const messages = [
     { role: 'system', content: buildSystemPrompt(s.mode) },
     { role: 'user', content: buildUserPrompt(s.standalone, s.sources) },
@@ -217,7 +249,7 @@ export async function generateAnswer(s) {
   if (s.attempt > 0) {
     messages.push({ role: 'assistant', content: s.answer }, { role: 'user', content: buildRetryPrompt(s.verdict) });
   }
-  const res = await generate({ tier: 'strong', temperature: s.attempt > 0 ? 0 : 0.1, maxTokens: 700, messages });
+  const res = await generate({ tier: 'strong', temperature: s.attempt > 0 ? 0 : 0.1, maxTokens: 700, messages, onToken});
   return {
     answer: normalizeCitationMarkers(res.text.trim()),
     model: { provider: res.provider, name: res.model, cached: res.cached },
@@ -226,7 +258,8 @@ export async function generateAnswer(s) {
 }
 
 // ---------- 6. output guardrails ----------
-export async function outputGuard(s) {
+export async function outputGuard(s, config) {
+  config?.configurable?.onEvent?.('status', { stage: 'verifying' });
   if (isAbstention(s.answer)) return { verdict: null }; // nothing to verify
   const verdict = await verifyAnswer({ answer: s.answer, chunks: s.sources });
   if (!verdict.passed) {

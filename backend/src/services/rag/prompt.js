@@ -22,7 +22,12 @@ const MODE_RULES = {
   web_only: `- None of the user's documents contain the answer. Begin your reply with exactly: "${NOT_FOUND_MESSAGE} From a web search:" and then answer using only the web sources.`,
 };
 
-export const buildSystemPrompt = (mode) => `${BASE}\n${MODE_RULES[mode] ?? MODE_RULES.documents}`;
+//export const buildSystemPrompt = (mode) => `${BASE}\n${MODE_RULES[mode] ?? MODE_RULES.documents}`;
+export const today = () => new Date().toISOString().slice(0, 10);
+
+export const buildSystemPrompt = (mode) =>
+  `${BASE}\n${MODE_RULES[mode] ?? MODE_RULES.documents}\n- Today's date is ${today()}. When a web source mentions dates, compare them with today's date and say clearly whether an event is already past or still upcoming. If a source looks out of date, say so.`;
+
 
 const label = (c) => (c.kind === 'web' ? `web: ${c.docName} - ${c.url}` : `document: ${c.docName}${c.page ? `, page ${c.page}` : ''}`);
 

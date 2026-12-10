@@ -31,6 +31,9 @@ export const env = {
   maxUploadMb: Number(process.env.MAX_UPLOAD_MB) || 25,
   minVectorScore: Number(process.env.MIN_VECTOR_SCORE) || 0.75,
   minRerankScore: Number(process.env.MIN_RERANK_SCORE) || 5,
+  reranker: process.env.RERANKER || 'local',
+  rerankTimeoutMs: Number(process.env.RERANK_TIMEOUT_MS) || 5000,
+  minCeScore: Number(process.env.MIN_CE_SCORE) || -6, // cross-encoder logit, not 0-10
   tavilyApiKey: process.env.TAVILY_API_KEY || null,
 
   

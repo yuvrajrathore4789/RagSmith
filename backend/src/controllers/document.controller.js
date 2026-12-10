@@ -2,6 +2,7 @@ import path from 'path';
 import mongoose from 'mongoose';
 import Document from '../models/document.model.js';
 import Chunk from '../models/chunk.model.js';
+import EvalRun from '../models/evalRun.model.js';
 import { ingestDocument } from '../services/ingestion/ingest.service.js';
 
 const toDto = (d) => ({
@@ -85,6 +86,7 @@ export async function deleteDocument(req, res, next) {
       return res.status(409).json({ error: 'Document is still processing. Try again when it finishes.' });
     }
     await Chunk.deleteMany({ documentId: doc._id, userId: req.user.id });
+    await EvalRun.deleteMany({ documentId: doc._id, userId: req.user.id });
     await doc.deleteOne();
     res.json({ ok: true });
   } catch (err) {

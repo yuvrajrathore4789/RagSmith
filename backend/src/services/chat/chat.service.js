@@ -20,7 +20,7 @@ const HISTORY_CHARS = 500;
 
 const httpError = (status, message) => Object.assign(new Error(message), { status });
 
-export async function askInConversation({ userId, question, conversationId, documentIds, useWeb = true }) {
+export async function askInConversation({ userId, question, conversationId, documentIds, useWeb = true, onEvent }) {
   let conversation;
   if (conversationId) {
     conversation = await Conversation.findOne({ _id: conversationId, userId });
@@ -52,6 +52,7 @@ export async function askInConversation({ userId, question, conversationId, docu
       history,
       summary: conversation.summary,
       conversationId: conversation._id,
+      onEvent,
     });
   } catch (err) {
     logRequest({

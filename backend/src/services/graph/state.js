@@ -30,11 +30,13 @@ export const GraphState = Annotation.Root({
   standalone: last(),
   webQuery: last(),
   // retrieval
+  prefetched: last(null),
   docChunks: last([]),
   retrievalStats: last(null),
   reranked: last(false),
   webResults: last([]),
   webError: last(null),
+  
   // generation
   sources: last([]),
   mode: last('documents'),

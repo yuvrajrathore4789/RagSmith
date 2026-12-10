@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
-import { api } from '../api/client.js';
+import { api, streamApi } from '../api/client.js';
 
 const SUGGESTIONS = [
   'Summarize the main topics of this document.',
@@ -82,10 +82,12 @@ export default function ChatWindow({ conversationId, onCite, onConversationChang
   const ownId = useRef(null); // the conversation this window already shows, so opening it does not reload it
   const [useWeb, setUseWeb] = useState(true);
   const endRef = useRef(null);
+  const [draft, setDraft] = useState(''); // answer text while it is streaming
+  const [verifying, setVerifying] = useState(false);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, loading]);
+  }, [messages, loading, draft]);
 
   // open a saved conversation when the URL points at one
   useEffect(() => {
@@ -127,10 +129,14 @@ export default function ChatWindow({ conversationId, onCite, onConversationChang
     setMessages((m) => [...m, { role: 'user', content: question }]);
     setLoading(true);
     try {
-      const r = await api('/api/chat/ask', {
-        method: 'POST',
-        body: { question, ...(ownId.current && { conversationId: ownId.current }), useWeb },
-      });
+      const r = await streamApi(
+        '/api/chat/ask/stream',
+        { question, ...(ownId.current && { conversationId: ownId.current }), useWeb },
+        (event, data) => {
+        if (event === 'token') setDraft((d) => (data.reset ? data.text : d + data.text));
+        if (event === 'status') setVerifying(data.stage === 'verifying');
+        }
+       );
       ownId.current = r.conversationId;
       if (conversationId !== r.conversationId) navigate(`/c/${r.conversationId}`, { replace: true });
       onConversationChange?.();
@@ -151,6 +157,8 @@ export default function ChatWindow({ conversationId, onCite, onConversationChang
       setMessages((m) => [...m, { role: 'assistant', error: true, content: err.message }]);
     } finally {
       setLoading(false);
+      setDraft('');
+      setVerifying(false);
     }
   };
 
@@ -195,7 +203,12 @@ export default function ChatWindow({ conversationId, onCite, onConversationChang
             <AssistantMessage key={i} msg={m} onCite={onCite} />
           )
         )}
-        {loading && <div className="bubble assistant muted thinking">Searching your documents{useWeb ? ' and the web' : ''}…</div>}
+        {loading && draft && <AssistantMessage msg={{ content: draft }} onCite={onCite} />}
+        {loading && (
+            <div className="bubble assistant muted thinking">
+            {verifying ? 'Checking against sources' : draft ? 'Writing' : `Searching your documents${useWeb ? ' and the web' : ''}`}…
+           </div>
+        )}
         <div ref={endRef} />
       </div>
 

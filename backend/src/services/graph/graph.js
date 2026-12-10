@@ -5,9 +5,9 @@ import * as nodes from './nodes.js';
 import { env } from '../../config/env.js';
 
 // Records how long each node took (used for logs and the eval report).
-const timed = (name, fn) => async (state) => {
+const timed = (name, fn) => async (state, config) => {
   const started = Date.now();
-  const out = await fn(state);
+  const out = await fn(state, config);
   return { ...out, trace: [{ node: name, ms: Date.now() - started }] };
 };
 
@@ -54,7 +54,7 @@ const graph = new StateGraph(GraphState)
   return { ...state.final, usage: state.usage, trace: state.trace, latencyMs: Date.now() - started };
 }*/
 
-export async function runRagGraph({ userId, question, documentIds, useWeb = true, history = [], summary = '', conversationId = null}) {
+export async function runRagGraph({ userId, question, documentIds, useWeb = true, history = [], summary = '', conversationId = null, onEvent}) {
   const started = Date.now();
   let state;
   try {
@@ -65,6 +65,7 @@ export async function runRagGraph({ userId, question, documentIds, useWeb = true
         runName: 'rag-request',
         tags: ['ragsmith'],
         metadata: { useWeb, conversationId: conversationId ? String(conversationId) : null },
+        configurable: { onEvent },
         // total time budget: stops the whole graph if providers are slow
         signal: AbortSignal.timeout(env.requestBudgetMs),
       }

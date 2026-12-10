@@ -55,3 +55,27 @@ export async function removeConversation(req, res, next) {
     next(err);
   }
 }
+
+// Server-sent events: status, token, final, done, error
+export async function askStream(req, res) {
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache, no-transform',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no',
+  });
+  const send = (event, data = {}) => {
+    if (!res.writableEnded && !res.destroyed) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  };
+  try {
+    const result = await askInConversation({ userId: req.user.id, ...req.body, onEvent: send });
+    send('final', result);
+    send('done');
+  } catch (err) {
+    console.error('[askStream]', err.message);
+    const status = err.status ?? 500;
+    const safe = [404, 503, 504].includes(status);
+    send('error', { status, error: safe ? err.message : 'Something went wrong. Please try again.' });
+  }
+  res.end();
+}

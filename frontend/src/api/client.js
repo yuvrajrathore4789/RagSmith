@@ -39,3 +39,41 @@ export async function api(path, { method = 'GET', body, form } = {}) {
   }
   return data;
 }
+
+// POST that reads server-sent events. Calls onEvent for status/token and returns the final result.
+export async function streamApi(path, body, onEvent) {
+  const token = getToken();
+  let res;
+  try {
+    res = await fetch(`${API}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError('Cannot reach the server. It may be waking up, so try again in a moment.', 0);
+  }
+  if (!res.ok) {
+    if (res.status === 401 && token) window.dispatchEvent(new Event('ragsmith:unauthorized'));
+    const data = await res.json().catch(() => ({}));
+    throw new ApiError(data.error ?? `Request failed (${res.status})`, res.status);
+  }
+
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = '';
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += value;
+    const blocks = buffer.split('\n\n');
+    buffer = blocks.pop(); // keep the unfinished block
+    for (const block of blocks) {
+      const event = block.match(/^event: (.*)$/m)?.[1];
+      const data = JSON.parse(block.match(/^data: (.*)$/m)?.[1] ?? '{}');
+      if (event === 'final') return data;
+      if (event === 'error') throw new ApiError(data.error, data.status);
+      onEvent(event, data);
+    }
+  }
+  throw new ApiError('The connection closed before the answer finished. Please try again.', 0);
+}
