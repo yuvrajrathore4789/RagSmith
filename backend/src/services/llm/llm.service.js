@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import Groq from 'groq-sdk';
 import { GoogleGenAI } from '@google/genai';
 import { LRUCache } from 'lru-cache';
+import { traceable } from 'langsmith/traceable';
 import { env } from '../../config/env.js';
 import { withRetry, isRetryable } from '../../utils/retry.js';
 
@@ -10,10 +11,9 @@ const gemini = new GoogleGenAI({ apiKey: env.geminiApiKey });
 
 const cache = new LRUCache({ max: 500, ttl: 60 * 60 * 1000 }); // 1 hour
 const MODELS = { strong: env.groqModelStrong, fast: env.groqModelFast };
+const isReasoningModel = (model) => model.startsWith('openai/gpt-oss');
 
 const cacheKey = (payload) => crypto.createHash('sha256').update(JSON.stringify(payload)).digest('hex');
-
-const isReasoningModel = (model) => model.startsWith('openai/gpt-oss');
 
 async function callGroq({ messages, tier, json, temperature, maxTokens }) {
   const model = MODELS[tier];
@@ -70,7 +70,35 @@ async function callGemini({ messages, json, temperature, maxTokens }) {
   };
 }
 
-// tier: 'strong' (final answers) or 'fast' (reranking, grading). json: ask for a JSON object.
+// ---- LangSmith tracing: each provider call becomes an "llm" run with token counts. ----
+// When LANGSMITH_TRACING is not "true", traceable() simply calls the function.
+const withUsageMetadata = (r) => ({
+  ...r,
+  usage_metadata: {
+    input_tokens: r.usage.promptTokens,
+    output_tokens: r.usage.completionTokens,
+    total_tokens: r.usage.promptTokens + r.usage.completionTokens,
+  },
+});
+
+const tracedGroq = Object.fromEntries(
+  Object.keys(MODELS).map((tier) => [
+    tier,
+    traceable(async (params) => withUsageMetadata(await callGroq(params)), {
+      name: `groq-${tier}`,
+      run_type: 'llm',
+      metadata: { ls_provider: 'groq', ls_model_name: MODELS[tier] },
+    }),
+  ])
+);
+
+const tracedGemini = traceable(async (params) => withUsageMetadata(await callGemini(params)), {
+  name: 'gemini-fallback',
+  run_type: 'llm',
+  metadata: { ls_provider: 'google_genai', ls_model_name: env.geminiModel },
+});
+
+// tier: 'strong' (final answers) or 'fast' (supervisor, reranking, grading). json: ask for a JSON object.
 export async function generate({ messages, tier = 'strong', json = false, temperature = 0.1, maxTokens = 800 }) {
   const key = cacheKey({ messages, tier, json, temperature, maxTokens });
   const hit = cache.get(key);
@@ -80,18 +108,20 @@ export async function generate({ messages, tier = 'strong', json = false, temper
   const params = { messages, tier, json, temperature, maxTokens };
   let result;
   try {
-    result = await callGroq(params);
+    result = await tracedGroq[tier](params);
   } catch (err) {
     // Fall back to Gemini on rate limits, outages, oversized requests or a missing model.
     const canFallBack = isRetryable(err) || err.status === 413 || err.status === 404;
     if (!canFallBack) throw err;
-        console.warn(
+    console.warn(
       `[llm] groq failed (${err.status ?? 'no status'}): ${String(err.message).slice(0, 300)} -> falling back to gemini`
     );
-    result = await callGemini(params);
+    result = await tracedGemini(params);
   }
 
-  const out = { ...result, latencyMs: Date.now() - started, cached: false };
+  // eslint-disable-next-line no-unused-vars
+  const { usage_metadata, ...clean } = result;
+  const out = { ...clean, latencyMs: Date.now() - started, cached: false };
   if (out.text) cache.set(key, out);
   return out;
 }

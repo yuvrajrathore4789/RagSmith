@@ -25,6 +25,7 @@
     "groq-sdk": "^1.6.0",
     "helmet": "^9.0.0",
     "jsonwebtoken": "^9.0.3",
+    "langsmith": "^0.14.6",
     "lru-cache": "^11.5.4",
     "mammoth": "^1.13.1",
     "mongoose": "^9.13.3",

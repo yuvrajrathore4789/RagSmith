@@ -2,6 +2,8 @@ import Conversation from '../../models/conversation.model.js';
 import Message from '../../models/message.model.js';
 import { runRagGraph } from '../graph/graph.js';
 import { maskPii } from '../guardrails/pii.js';
+import { summarizeUsage } from '../observability/cost.js';
+import { logRequest } from '../observability/requestLog.service.js';
 
 const HISTORY_MESSAGES = 6; // last three exchanges
 const HISTORY_CHARS = 500;
@@ -23,7 +25,21 @@ export async function askInConversation({ userId, question, conversationId, docu
     .select('role content');
   const history = recent.reverse().map((m) => ({ role: m.role, content: m.content.slice(0, HISTORY_CHARS) }));
 
-  const result = await runRagGraph({ userId, question, documentIds, useWeb, history });
+  let result;
+  try {
+    result = await runRagGraph({ userId, question, documentIds, useWeb, history, conversationId: conversation._id });
+  } catch (err) {
+    logRequest({
+      userId,
+      conversationId: conversation._id,
+      fallbackQuestion: maskPii(question).text.slice(0, 200),
+      error: err.message,
+    });
+    throw err;
+  }
+
+  const totals = summarizeUsage(result.usage);
+  logRequest({ userId, conversationId: conversation._id, result, totals }); // not awaited: logging adds no latency
 
   // Only masked text is stored. Blocked messages are not stored at all.
   const userText = result.blocked ? '[message blocked by guardrails]' : (result.question ?? maskPii(question).text).slice(0, 2000);
@@ -45,5 +61,5 @@ export async function askInConversation({ userId, question, conversationId, docu
   ]);
   await Conversation.updateOne({ _id: conversation._id }, { $set: { updatedAt: new Date() } });
 
-  return { conversationId: conversation.id, ...result };
+  return { conversationId: conversation.id, ...result, totals };
 }

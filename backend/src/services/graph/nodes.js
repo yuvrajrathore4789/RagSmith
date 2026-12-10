@@ -18,11 +18,27 @@ import { env } from '../../config/env.js';
 
 const MAX_WEB_SOURCES = 3;
 
+const chunkLog = (c, used) => ({
+  kind: c.kind ?? 'document',
+  chunkId: c.kind === 'web' ? null : c._id,
+  documentId: c.documentId ?? null,
+  docName: c.docName,
+  page: c.page,
+  url: c.url ?? null,
+  rrfScore: c.rrfScore ?? null,
+  vector: c.sources?.vector ?? null, // { rank, score }
+  keyword: c.sources?.keyword ?? null, // { rank, score }
+  rerankScore: c.rerankScore ?? null,
+  usedInAnswer: used,
+  preview: String(c.text).slice(0, 120),
+});
+
 const common = (s) => ({
   question: s.question,
   standalone: s.standalone,
   intent: s.intent,
   retrieval: s.retrievalStats,
+  retrievedChunks: [...s.docChunks, ...s.webResults].map((c) => chunkLog(c, s.sources.some((x) => x._id === c._id))),
   web: s.useWeb ? { results: s.webResults.length, error: s.webError } : null,
 });
 
