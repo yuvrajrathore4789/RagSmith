@@ -45,10 +45,7 @@ button.link { background: none; border: 0; color: var(--accent); padding: 0; fon
 .badge.warn { background: var(--warn-bg); color: var(--warn); }
 .badge.info { background: var(--info-bg); color: var(--info); }
 
-.auth-wrap { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
-.auth-card { width: 100%; max-width: 380px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 28px; display: flex; flex-direction: column; gap: 12px; }
-.auth-card label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; font-weight: 600; }
-.auth-card input { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); }
+
 
 .workspace { display: grid; grid-template-columns: 290px minmax(0, 1fr) 320px; gap: 14px; height: calc(100vh - 56px); padding: 14px; }
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; overflow-y: auto; }
@@ -125,3 +122,42 @@ tr:last-child td { border-bottom: 0; }
 .chat-del { opacity: 0; background: none; border: 0; color: var(--muted); padding: 4px 6px; border-radius: 6px; }
 .chat-item:hover .chat-del, .chat-del:focus-visible { opacity: 1; }
 .chat-del:hover { color: var(--bad); }
+
+/* ---------- login page: split layout ---------- */
+.auth-split { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+
+.auth-hero { display: flex; flex-direction: column; justify-content: space-between; gap: 32px; padding: 40px 56px; color: #eceafd;
+  background: radial-gradient(800px 480px at 10% 0%, rgba(139, 133, 255, .28), transparent 60%), #16143a; }
+.hero-brand { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 700; color: #fff; }
+.hero-body { display: flex; flex-direction: column; gap: 16px; max-width: 480px; }
+.auth-hero h1 { font-size: clamp(30px, 3.4vw, 44px); line-height: 1.12; letter-spacing: -.02em; color: #fff; }
+.hero-lead { margin: 0; font-size: 16px; line-height: 1.6; color: rgba(236, 234, 253, .75); }
+.hero-points { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: 15px; }
+.hero-points li { display: flex; align-items: center; gap: 10px; color: rgba(236, 234, 253, .9); }
+.hero-points li::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: #8b85ff; }
+.hero-foot { font-size: 13px; color: rgba(236, 234, 253, .55); }
+
+.auth-pane { display: grid; place-items: center; padding: 32px 24px; background: var(--bg); }
+.auth-form { width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 16px; }
+.auth-head { display: flex; flex-direction: column; gap: 6px; margin-bottom: 4px; }
+.auth-head p { margin: 0; font-size: 14px; }
+.auth-title { font-size: 26px; font-weight: 700; letter-spacing: -.02em; }
+.auth-form label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; }
+.auth-form input { width: 100%; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); font-size: 14.5px; font-weight: 400; transition: border-color .15s, box-shadow .15s; }
+.auth-form input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.pw { position: relative; display: block; }
+.pw input { padding-right: 64px; }
+.pw-toggle { position: absolute; top: 50%; right: 8px; transform: translateY(-50%); background: none; border: 0; padding: 6px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.pw-toggle:hover { color: var(--accent); }
+.auth-form button.primary { width: 100%; padding: 13px 16px; border-radius: 10px; font-size: 15px; margin-top: 4px; }
+.auth-form button.primary:hover:not(:disabled) { filter: brightness(1.08); }
+.auth-switch { margin: 0; text-align: center; font-size: 13.5px; }
+.auth-switch .link { font-weight: 600; }
+
+@media (max-width: 960px) {
+  .auth-split { grid-template-columns: 1fr; }
+  .auth-hero { padding: 28px 24px; gap: 16px; }
+  .hero-lead, .hero-points, .hero-foot { display: none; }
+  .auth-hero h1 { font-size: 26px; }
+  .auth-pane { padding: 28px 20px 40px; }
+}
